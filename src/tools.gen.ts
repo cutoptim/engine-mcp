@@ -419,6 +419,13 @@ export const TOOLS: ToolDef[] = [
           },
           "description": "Kerf, trim, first-cut direction, cost and stock rules, effort and label output; every field is optional."
         },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
+        },
         "engine": {
           "type": "string",
           "enum": [
@@ -1232,7 +1239,8 @@ export const TOOLS: ToolDef[] = [
             "status": {
               "type": "string",
               "enum": [
-                "queued"
+                "queued",
+                "running"
               ]
             },
             "mode": {
@@ -1244,7 +1252,9 @@ export const TOOLS: ToolDef[] = [
             "engine": {
               "type": "string",
               "enum": [
-                "max"
+                "max",
+                "heuristic",
+                "balanced"
               ]
             },
             "pollAfterMs": {
@@ -1504,6 +1514,13 @@ export const TOOLS: ToolDef[] = [
             }
           }
         },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
+        },
         "engine": {
           "type": "string",
           "enum": [
@@ -1535,337 +1552,394 @@ export const TOOLS: ToolDef[] = [
     },
     "outputSchema": {
       "type": "object",
-      "required": [
-        "engine",
-        "engineVersion",
-        "contractVersion",
-        "deterministic",
-        "rods",
-        "metrics",
-        "unplaced",
-        "warnings",
-        "timing"
-      ],
-      "properties": {
-        "engine": {
-          "type": "string",
-          "enum": [
-            "heuristic",
-            "balanced"
-          ]
-        },
-        "engineVersion": {
-          "type": "string"
-        },
-        "contractVersion": {
-          "type": "string"
-        },
-        "deterministic": {
-          "type": "boolean",
-          "const": true
-        },
-        "rods": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "length",
-              "price",
-              "remaining",
-              "parts"
-            ],
-            "properties": {
-              "length": {
-                "type": "number"
-              },
-              "price": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "remaining": {
-                "type": "number"
-              },
-              "parts": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "name",
-                    "pos",
-                    "length"
-                  ],
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "pos": {
-                      "type": "number"
-                    },
-                    "length": {
-                      "type": "number"
-                    },
-                    "meta": {
-                      "type": "object"
-                    },
-                    "sharedCut": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "engine",
+            "engineVersion",
+            "contractVersion",
+            "deterministic",
+            "rods",
+            "metrics",
+            "unplaced",
+            "warnings",
+            "timing"
+          ],
+          "properties": {
+            "engine": {
+              "type": "string",
+              "enum": [
+                "heuristic",
+                "balanced"
+              ]
+            },
+            "engineVersion": {
+              "type": "string"
+            },
+            "contractVersion": {
+              "type": "string"
+            },
+            "deterministic": {
+              "type": "boolean",
+              "const": true
+            },
+            "rods": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "length",
+                  "price",
+                  "remaining",
+                  "parts"
+                ],
+                "properties": {
+                  "length": {
+                    "type": "number"
+                  },
+                  "price": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "remaining": {
+                    "type": "number"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
                       "type": "object",
                       "required": [
-                        "angle",
-                        "bevel",
-                        "kerfAlongAxis",
-                        "lead"
+                        "name",
+                        "pos",
+                        "length"
                       ],
                       "properties": {
-                        "angle": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "pos": {
                           "type": "number"
                         },
-                        "bevel": {
+                        "length": {
                           "type": "number"
                         },
-                        "kerfAlongAxis": {
-                          "type": "number"
+                        "meta": {
+                          "type": "object"
                         },
-                        "lead": {
-                          "type": "number"
+                        "sharedCut": {
+                          "type": "object",
+                          "required": [
+                            "angle",
+                            "bevel",
+                            "kerfAlongAxis",
+                            "lead"
+                          ],
+                          "properties": {
+                            "angle": {
+                              "type": "number"
+                            },
+                            "bevel": {
+                              "type": "number"
+                            },
+                            "kerfAlongAxis": {
+                              "type": "number"
+                            },
+                            "lead": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "flipped": {
+                          "type": "string",
+                          "enum": [
+                            "face",
+                            "edge",
+                            "roll"
+                          ]
                         }
                       }
-                    },
-                    "flipped": {
-                      "type": "string",
-                      "enum": [
-                        "face",
-                        "edge",
-                        "roll"
-                      ]
+                    }
+                  },
+                  "offcuts": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "material": {
+                    "type": "string"
+                  },
+                  "meta": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "metrics": {
+              "type": "object",
+              "required": [
+                "rodCount",
+                "yieldPct",
+                "placed",
+                "total",
+                "cuts",
+                "totalPrice",
+                "toleranceAcceptedCount"
+              ],
+              "properties": {
+                "rodCount": {
+                  "type": "integer"
+                },
+                "yieldPct": {
+                  "type": "number"
+                },
+                "placed": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "cuts": {
+                  "type": "integer"
+                },
+                "totalPrice": {
+                  "type": "number"
+                },
+                "toleranceAcceptedCount": {
+                  "type": "integer"
+                },
+                "sharedCuts": {
+                  "type": "integer"
+                }
+              }
+            },
+            "cutPlan": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "required": [
+                  "sheet",
+                  "step",
+                  "axis",
+                  "pos",
+                  "length",
+                  "stage"
+                ],
+                "properties": {
+                  "sheet": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "axis": {
+                    "type": "string",
+                    "enum": [
+                      "h",
+                      "v"
+                    ]
+                  },
+                  "pos": {
+                    "type": "number"
+                  },
+                  "length": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "stage": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "angle": {
+                    "type": "number"
+                  },
+                  "bevel": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "unplaced": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "length",
+                  "qty"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "length": {
+                    "type": "number"
+                  },
+                  "qty": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "materials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "material",
+                  "rodCount",
+                  "yieldPct",
+                  "placed",
+                  "total",
+                  "totalPrice"
+                ],
+                "properties": {
+                  "material": {
+                    "type": "string"
+                  },
+                  "rodCount": {
+                    "type": "integer"
+                  },
+                  "yieldPct": {
+                    "type": "number"
+                  },
+                  "placed": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "totalPrice": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "unmatchedMaterials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "material",
+                  "parts"
+                ],
+                "properties": {
+                  "material": {
+                    "type": "string"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "length",
+                        "qty"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "length": {
+                          "type": "number"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
                     }
                   }
                 }
-              },
-              "offcuts": {
-                "type": "array",
-                "items": {
+              }
+            },
+            "csv": {
+              "type": "string"
+            },
+            "dxf": {
+              "type": "string"
+            },
+            "timing": {
+              "type": "object",
+              "required": [
+                "solveMs"
+              ],
+              "properties": {
+                "solveMs": {
                   "type": "number"
                 }
-              },
-              "material": {
-                "type": "string"
-              },
-              "meta": {
-                "type": "object"
               }
             }
           }
         },
-        "metrics": {
+        {
           "type": "object",
           "required": [
-            "rodCount",
-            "yieldPct",
-            "placed",
-            "total",
-            "cuts",
-            "totalPrice",
-            "toleranceAcceptedCount"
+            "jobId",
+            "status",
+            "mode",
+            "engine",
+            "pollAfterMs"
           ],
           "properties": {
-            "rodCount": {
+            "jobId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "running"
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "1d"
+              ]
+            },
+            "engine": {
+              "type": "string",
+              "enum": [
+                "heuristic",
+                "balanced"
+              ]
+            },
+            "pollAfterMs": {
               "type": "integer"
             },
-            "yieldPct": {
-              "type": "number"
-            },
-            "placed": {
-              "type": "integer"
-            },
-            "total": {
-              "type": "integer"
-            },
-            "cuts": {
-              "type": "integer"
-            },
-            "totalPrice": {
-              "type": "number"
-            },
-            "toleranceAcceptedCount": {
-              "type": "integer"
-            },
-            "sharedCuts": {
-              "type": "integer"
-            }
-          }
-        },
-        "cutPlan": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "object",
-            "required": [
-              "sheet",
-              "step",
-              "axis",
-              "pos",
-              "length",
-              "stage"
-            ],
-            "properties": {
-              "sheet": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "step": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "axis": {
-                "type": "string",
-                "enum": [
-                  "h",
-                  "v"
-                ]
-              },
-              "pos": {
-                "type": "number"
-              },
-              "length": {
-                "type": "number",
-                "minimum": 0
-              },
-              "stage": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "angle": {
-                "type": "number"
-              },
-              "bevel": {
-                "type": "number"
-              }
-            }
-          }
-        },
-        "unplaced": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "length",
-              "qty"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "length": {
-                "type": "number"
-              },
-              "qty": {
-                "type": "integer",
-                "minimum": 1
-              }
-            }
-          }
-        },
-        "warnings": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "materials": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "material",
-              "rodCount",
-              "yieldPct",
-              "placed",
-              "total",
-              "totalPrice"
-            ],
-            "properties": {
-              "material": {
-                "type": "string"
-              },
-              "rodCount": {
-                "type": "integer"
-              },
-              "yieldPct": {
-                "type": "number"
-              },
-              "placed": {
-                "type": "integer"
-              },
-              "total": {
-                "type": "integer"
-              },
-              "totalPrice": {
-                "type": "number"
-              }
-            }
-          }
-        },
-        "unmatchedMaterials": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "material",
-              "parts"
-            ],
-            "properties": {
-              "material": {
-                "type": "string"
-              },
-              "parts": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "name",
-                    "length",
-                    "qty"
-                  ],
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "length": {
-                      "type": "number"
-                    },
-                    "qty": {
-                      "type": "integer",
-                      "minimum": 1
-                    }
-                  }
+            "quota": {
+              "type": "object",
+              "properties": {
+                "reserved": {
+                  "type": "integer"
+                },
+                "used": {
+                  "type": "integer"
+                },
+                "limit": {
+                  "type": "integer"
                 }
               }
-            }
-          }
-        },
-        "csv": {
-          "type": "string"
-        },
-        "dxf": {
-          "type": "string"
-        },
-        "timing": {
-          "type": "object",
-          "required": [
-            "solveMs"
-          ],
-          "properties": {
-            "solveMs": {
-              "type": "number"
             }
           }
         }
-      }
+      ]
     },
     "annotations": {
       "title": "Optimize 1D bars",
@@ -2122,6 +2196,13 @@ export const TOOLS: ToolDef[] = [
             }
           }
         },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
+        },
         "engine": {
           "type": "string",
           "enum": [
@@ -2153,425 +2234,482 @@ export const TOOLS: ToolDef[] = [
     },
     "outputSchema": {
       "type": "object",
-      "required": [
-        "engine",
-        "engineVersion",
-        "contractVersion",
-        "deterministic",
-        "sections",
-        "unmatched",
-        "metrics",
-        "unplaced",
-        "warnings",
-        "timing"
-      ],
-      "properties": {
-        "engine": {
-          "type": "string",
-          "enum": [
-            "heuristic",
-            "balanced"
-          ]
-        },
-        "engineVersion": {
-          "type": "string"
-        },
-        "contractVersion": {
-          "type": "string"
-        },
-        "deterministic": {
-          "type": "boolean",
-          "const": true
-        },
-        "sections": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "section",
-              "sw",
-              "sh",
-              "stockName",
-              "rods",
-              "metrics",
-              "unplaced"
-            ],
-            "properties": {
-              "section": {
-                "type": "string"
-              },
-              "sw": {
-                "type": "number"
-              },
-              "sh": {
-                "type": "number"
-              },
-              "stockName": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "material": {
-                "type": "string"
-              },
-              "rods": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "length",
-                    "price",
-                    "remaining",
-                    "parts"
-                  ],
-                  "properties": {
-                    "length": {
-                      "type": "number"
-                    },
-                    "price": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "remaining": {
-                      "type": "number"
-                    },
-                    "parts": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "name",
-                          "pos",
-                          "length"
-                        ],
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "pos": {
-                            "type": "number"
-                          },
-                          "length": {
-                            "type": "number"
-                          },
-                          "meta": {
-                            "type": "object"
-                          },
-                          "sharedCut": {
-                            "type": "object",
-                            "required": [
-                              "angle",
-                              "bevel",
-                              "kerfAlongAxis",
-                              "lead"
-                            ],
-                            "properties": {
-                              "angle": {
-                                "type": "number"
-                              },
-                              "bevel": {
-                                "type": "number"
-                              },
-                              "kerfAlongAxis": {
-                                "type": "number"
-                              },
-                              "lead": {
-                                "type": "number"
-                              }
-                            }
-                          },
-                          "flipped": {
-                            "type": "string",
-                            "enum": [
-                              "face",
-                              "edge",
-                              "roll"
-                            ]
-                          }
-                        }
-                      }
-                    },
-                    "offcuts": {
-                      "type": "array",
-                      "items": {
-                        "type": "number"
-                      }
-                    },
-                    "material": {
-                      "type": "string"
-                    },
-                    "meta": {
-                      "type": "object"
-                    }
-                  }
-                }
-              },
-              "metrics": {
-                "type": "object",
-                "required": [
-                  "rodCount",
-                  "yieldPct",
-                  "placed",
-                  "total",
-                  "cuts",
-                  "totalPrice"
-                ],
-                "properties": {
-                  "rodCount": {
-                    "type": "integer"
-                  },
-                  "yieldPct": {
-                    "type": "number"
-                  },
-                  "placed": {
-                    "type": "integer"
-                  },
-                  "total": {
-                    "type": "integer"
-                  },
-                  "cuts": {
-                    "type": "integer"
-                  },
-                  "totalPrice": {
-                    "type": "number"
-                  }
-                }
-              },
-              "unplaced": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "name",
-                    "length",
-                    "qty"
-                  ],
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "length": {
-                      "type": "number"
-                    },
-                    "qty": {
-                      "type": "integer",
-                      "minimum": 1
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "unmatched": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "section",
-              "sw",
-              "sh",
-              "parts",
-              "qty"
-            ],
-            "properties": {
-              "section": {
-                "type": "string"
-              },
-              "sw": {
-                "type": "number"
-              },
-              "sh": {
-                "type": "number"
-              },
-              "material": {
-                "type": "string"
-              },
-              "parts": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "name",
-                    "length",
-                    "qty"
-                  ],
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "length": {
-                      "type": "number"
-                    },
-                    "qty": {
-                      "type": "integer",
-                      "minimum": 1
-                    }
-                  }
-                }
-              },
-              "qty": {
-                "type": "integer"
-              }
-            }
-          }
-        },
-        "metrics": {
+      "anyOf": [
+        {
           "type": "object",
           "required": [
-            "sectionCount",
-            "rodCount",
-            "yieldPct",
-            "placed",
-            "total",
-            "cuts",
-            "totalPrice",
-            "toleranceAcceptedCount"
+            "engine",
+            "engineVersion",
+            "contractVersion",
+            "deterministic",
+            "sections",
+            "unmatched",
+            "metrics",
+            "unplaced",
+            "warnings",
+            "timing"
           ],
           "properties": {
-            "sectionCount": {
-              "type": "integer"
+            "engine": {
+              "type": "string",
+              "enum": [
+                "heuristic",
+                "balanced"
+              ]
             },
-            "rodCount": {
-              "type": "integer"
+            "engineVersion": {
+              "type": "string"
             },
-            "yieldPct": {
-              "type": "number"
+            "contractVersion": {
+              "type": "string"
             },
-            "placed": {
-              "type": "integer"
+            "deterministic": {
+              "type": "boolean",
+              "const": true
             },
-            "total": {
-              "type": "integer"
-            },
-            "cuts": {
-              "type": "integer"
-            },
-            "totalPrice": {
-              "type": "number"
-            },
-            "toleranceAcceptedCount": {
-              "type": "integer"
-            },
-            "sharedCuts": {
-              "type": "integer"
-            }
-          }
-        },
-        "cutPlan": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "allOf": [
-              {
+            "sections": {
+              "type": "array",
+              "items": {
                 "type": "object",
                 "required": [
-                  "sheet",
-                  "step",
-                  "axis",
-                  "pos",
-                  "length",
-                  "stage"
+                  "section",
+                  "sw",
+                  "sh",
+                  "stockName",
+                  "rods",
+                  "metrics",
+                  "unplaced"
                 ],
                 "properties": {
-                  "sheet": {
-                    "type": "integer",
-                    "minimum": 0
+                  "section": {
+                    "type": "string"
                   },
-                  "step": {
-                    "type": "integer",
-                    "minimum": 1
+                  "sw": {
+                    "type": "number"
                   },
-                  "axis": {
-                    "type": "string",
-                    "enum": [
-                      "h",
-                      "v"
+                  "sh": {
+                    "type": "number"
+                  },
+                  "stockName": {
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
-                  "pos": {
-                    "type": "number"
+                  "material": {
+                    "type": "string"
                   },
-                  "length": {
-                    "type": "number",
-                    "minimum": 0
+                  "rods": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "length",
+                        "price",
+                        "remaining",
+                        "parts"
+                      ],
+                      "properties": {
+                        "length": {
+                          "type": "number"
+                        },
+                        "price": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "remaining": {
+                          "type": "number"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "pos",
+                              "length"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "pos": {
+                                "type": "number"
+                              },
+                              "length": {
+                                "type": "number"
+                              },
+                              "meta": {
+                                "type": "object"
+                              },
+                              "sharedCut": {
+                                "type": "object",
+                                "required": [
+                                  "angle",
+                                  "bevel",
+                                  "kerfAlongAxis",
+                                  "lead"
+                                ],
+                                "properties": {
+                                  "angle": {
+                                    "type": "number"
+                                  },
+                                  "bevel": {
+                                    "type": "number"
+                                  },
+                                  "kerfAlongAxis": {
+                                    "type": "number"
+                                  },
+                                  "lead": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "flipped": {
+                                "type": "string",
+                                "enum": [
+                                  "face",
+                                  "edge",
+                                  "roll"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "offcuts": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        },
+                        "material": {
+                          "type": "string"
+                        },
+                        "meta": {
+                          "type": "object"
+                        }
+                      }
+                    }
                   },
-                  "stage": {
-                    "type": "integer",
-                    "minimum": 1
+                  "metrics": {
+                    "type": "object",
+                    "required": [
+                      "rodCount",
+                      "yieldPct",
+                      "placed",
+                      "total",
+                      "cuts",
+                      "totalPrice"
+                    ],
+                    "properties": {
+                      "rodCount": {
+                        "type": "integer"
+                      },
+                      "yieldPct": {
+                        "type": "number"
+                      },
+                      "placed": {
+                        "type": "integer"
+                      },
+                      "total": {
+                        "type": "integer"
+                      },
+                      "cuts": {
+                        "type": "integer"
+                      },
+                      "totalPrice": {
+                        "type": "number"
+                      }
+                    }
                   },
-                  "angle": {
-                    "type": "number"
-                  },
-                  "bevel": {
-                    "type": "number"
+                  "unplaced": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "length",
+                        "qty"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "length": {
+                          "type": "number"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
                   }
                 }
               }
-            ],
-            "type": "object",
-            "required": [
-              "section"
-            ],
-            "properties": {
-              "section": {
+            },
+            "unmatched": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "section",
+                  "sw",
+                  "sh",
+                  "parts",
+                  "qty"
+                ],
+                "properties": {
+                  "section": {
+                    "type": "string"
+                  },
+                  "sw": {
+                    "type": "number"
+                  },
+                  "sh": {
+                    "type": "number"
+                  },
+                  "material": {
+                    "type": "string"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "length",
+                        "qty"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "length": {
+                          "type": "number"
+                        },
+                        "qty": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  },
+                  "qty": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "metrics": {
+              "type": "object",
+              "required": [
+                "sectionCount",
+                "rodCount",
+                "yieldPct",
+                "placed",
+                "total",
+                "cuts",
+                "totalPrice",
+                "toleranceAcceptedCount"
+              ],
+              "properties": {
+                "sectionCount": {
+                  "type": "integer"
+                },
+                "rodCount": {
+                  "type": "integer"
+                },
+                "yieldPct": {
+                  "type": "number"
+                },
+                "placed": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "cuts": {
+                  "type": "integer"
+                },
+                "totalPrice": {
+                  "type": "number"
+                },
+                "toleranceAcceptedCount": {
+                  "type": "integer"
+                },
+                "sharedCuts": {
+                  "type": "integer"
+                }
+              }
+            },
+            "cutPlan": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "sheet",
+                      "step",
+                      "axis",
+                      "pos",
+                      "length",
+                      "stage"
+                    ],
+                    "properties": {
+                      "sheet": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "step": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "axis": {
+                        "type": "string",
+                        "enum": [
+                          "h",
+                          "v"
+                        ]
+                      },
+                      "pos": {
+                        "type": "number"
+                      },
+                      "length": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "stage": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "angle": {
+                        "type": "number"
+                      },
+                      "bevel": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                ],
+                "type": "object",
+                "required": [
+                  "section"
+                ],
+                "properties": {
+                  "section": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "unplaced": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "length",
+                  "qty"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "length": {
+                    "type": "number"
+                  },
+                  "qty": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
                 "type": "string"
+              }
+            },
+            "csv": {
+              "type": "string"
+            },
+            "dxf": {
+              "type": "string"
+            },
+            "timing": {
+              "type": "object",
+              "required": [
+                "solveMs"
+              ],
+              "properties": {
+                "solveMs": {
+                  "type": "number"
+                }
               }
             }
           }
         },
-        "unplaced": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "length",
-              "qty"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "length": {
-                "type": "number"
-              },
-              "qty": {
-                "type": "integer",
-                "minimum": 1
-              }
-            }
-          }
-        },
-        "warnings": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "csv": {
-          "type": "string"
-        },
-        "dxf": {
-          "type": "string"
-        },
-        "timing": {
+        {
           "type": "object",
           "required": [
-            "solveMs"
+            "jobId",
+            "status",
+            "mode",
+            "engine",
+            "pollAfterMs"
           ],
           "properties": {
-            "solveMs": {
-              "type": "number"
+            "jobId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "running"
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "wood"
+              ]
+            },
+            "engine": {
+              "type": "string",
+              "enum": [
+                "heuristic",
+                "balanced"
+              ]
+            },
+            "pollAfterMs": {
+              "type": "integer"
+            },
+            "quota": {
+              "type": "object",
+              "properties": {
+                "reserved": {
+                  "type": "integer"
+                },
+                "used": {
+                  "type": "integer"
+                },
+                "limit": {
+                  "type": "integer"
+                }
+              }
             }
           }
         }
-      }
+      ]
     },
     "annotations": {
       "title": "Optimize timber",
@@ -3767,6 +3905,13 @@ export const TOOLS: ToolDef[] = [
           },
           "description": "Kerf, trim, first-cut direction, cost and stock rules, effort and label output; every field is optional."
         },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
+        },
         "engine": {
           "type": "string",
           "enum": [
@@ -4150,6 +4295,13 @@ export const TOOLS: ToolDef[] = [
           },
           "description": "The 1D option set is deliberately smaller: there is no `firstCut`, `maxCutStages` or `minimizeRotations`, because none of them means anything on a bar."
         },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
+        },
         "engine": {
           "type": "string",
           "enum": [
@@ -4465,6 +4617,13 @@ export const TOOLS: ToolDef[] = [
             }
           },
           "description": "Identical to `Options1D` — a cross-section changes what fits, not how a bar is cut."
+        },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
         },
         "engine": {
           "type": "string",
@@ -4981,13 +5140,17 @@ export const TOOLS: ToolDef[] = [
           "type": "string",
           "enum": [
             "2d",
-            "nest"
+            "nest",
+            "1d",
+            "wood"
           ]
         },
         "engine": {
           "type": "string",
           "enum": [
-            "max"
+            "max",
+            "heuristic",
+            "balanced"
           ]
         },
         "result": {
@@ -6077,6 +6240,762 @@ export const TOOLS: ToolDef[] = [
                   }
                 },
                 "svg": {
+                  "type": "string"
+                },
+                "dxf": {
+                  "type": "string"
+                },
+                "timing": {
+                  "type": "object",
+                  "required": [
+                    "solveMs"
+                  ],
+                  "properties": {
+                    "solveMs": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "engine",
+                "engineVersion",
+                "contractVersion",
+                "deterministic",
+                "rods",
+                "metrics",
+                "unplaced",
+                "warnings",
+                "timing"
+              ],
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "heuristic",
+                    "balanced"
+                  ]
+                },
+                "engineVersion": {
+                  "type": "string"
+                },
+                "contractVersion": {
+                  "type": "string"
+                },
+                "deterministic": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "rods": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "length",
+                      "price",
+                      "remaining",
+                      "parts"
+                    ],
+                    "properties": {
+                      "length": {
+                        "type": "number"
+                      },
+                      "price": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "remaining": {
+                        "type": "number"
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "pos",
+                            "length"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "pos": {
+                              "type": "number"
+                            },
+                            "length": {
+                              "type": "number"
+                            },
+                            "meta": {
+                              "type": "object"
+                            },
+                            "sharedCut": {
+                              "type": "object",
+                              "required": [
+                                "angle",
+                                "bevel",
+                                "kerfAlongAxis",
+                                "lead"
+                              ],
+                              "properties": {
+                                "angle": {
+                                  "type": "number"
+                                },
+                                "bevel": {
+                                  "type": "number"
+                                },
+                                "kerfAlongAxis": {
+                                  "type": "number"
+                                },
+                                "lead": {
+                                  "type": "number"
+                                }
+                              }
+                            },
+                            "flipped": {
+                              "type": "string",
+                              "enum": [
+                                "face",
+                                "edge",
+                                "roll"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "offcuts": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        }
+                      },
+                      "material": {
+                        "type": "string"
+                      },
+                      "meta": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                },
+                "metrics": {
+                  "type": "object",
+                  "required": [
+                    "rodCount",
+                    "yieldPct",
+                    "placed",
+                    "total",
+                    "cuts",
+                    "totalPrice",
+                    "toleranceAcceptedCount"
+                  ],
+                  "properties": {
+                    "rodCount": {
+                      "type": "integer"
+                    },
+                    "yieldPct": {
+                      "type": "number"
+                    },
+                    "placed": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "cuts": {
+                      "type": "integer"
+                    },
+                    "totalPrice": {
+                      "type": "number"
+                    },
+                    "toleranceAcceptedCount": {
+                      "type": "integer"
+                    },
+                    "sharedCuts": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "cutPlan": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "sheet",
+                      "step",
+                      "axis",
+                      "pos",
+                      "length",
+                      "stage"
+                    ],
+                    "properties": {
+                      "sheet": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "step": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "axis": {
+                        "type": "string",
+                        "enum": [
+                          "h",
+                          "v"
+                        ]
+                      },
+                      "pos": {
+                        "type": "number"
+                      },
+                      "length": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "stage": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "angle": {
+                        "type": "number"
+                      },
+                      "bevel": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "unplaced": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "length",
+                      "qty"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "length": {
+                        "type": "number"
+                      },
+                      "qty": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "material",
+                      "rodCount",
+                      "yieldPct",
+                      "placed",
+                      "total",
+                      "totalPrice"
+                    ],
+                    "properties": {
+                      "material": {
+                        "type": "string"
+                      },
+                      "rodCount": {
+                        "type": "integer"
+                      },
+                      "yieldPct": {
+                        "type": "number"
+                      },
+                      "placed": {
+                        "type": "integer"
+                      },
+                      "total": {
+                        "type": "integer"
+                      },
+                      "totalPrice": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "unmatchedMaterials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "material",
+                      "parts"
+                    ],
+                    "properties": {
+                      "material": {
+                        "type": "string"
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "length",
+                            "qty"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "length": {
+                              "type": "number"
+                            },
+                            "qty": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "csv": {
+                  "type": "string"
+                },
+                "dxf": {
+                  "type": "string"
+                },
+                "timing": {
+                  "type": "object",
+                  "required": [
+                    "solveMs"
+                  ],
+                  "properties": {
+                    "solveMs": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "engine",
+                "engineVersion",
+                "contractVersion",
+                "deterministic",
+                "sections",
+                "unmatched",
+                "metrics",
+                "unplaced",
+                "warnings",
+                "timing"
+              ],
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "heuristic",
+                    "balanced"
+                  ]
+                },
+                "engineVersion": {
+                  "type": "string"
+                },
+                "contractVersion": {
+                  "type": "string"
+                },
+                "deterministic": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "section",
+                      "sw",
+                      "sh",
+                      "stockName",
+                      "rods",
+                      "metrics",
+                      "unplaced"
+                    ],
+                    "properties": {
+                      "section": {
+                        "type": "string"
+                      },
+                      "sw": {
+                        "type": "number"
+                      },
+                      "sh": {
+                        "type": "number"
+                      },
+                      "stockName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "material": {
+                        "type": "string"
+                      },
+                      "rods": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "length",
+                            "price",
+                            "remaining",
+                            "parts"
+                          ],
+                          "properties": {
+                            "length": {
+                              "type": "number"
+                            },
+                            "price": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "remaining": {
+                              "type": "number"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "pos",
+                                  "length"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "pos": {
+                                    "type": "number"
+                                  },
+                                  "length": {
+                                    "type": "number"
+                                  },
+                                  "meta": {
+                                    "type": "object"
+                                  },
+                                  "sharedCut": {
+                                    "type": "object",
+                                    "required": [
+                                      "angle",
+                                      "bevel",
+                                      "kerfAlongAxis",
+                                      "lead"
+                                    ],
+                                    "properties": {
+                                      "angle": {
+                                        "type": "number"
+                                      },
+                                      "bevel": {
+                                        "type": "number"
+                                      },
+                                      "kerfAlongAxis": {
+                                        "type": "number"
+                                      },
+                                      "lead": {
+                                        "type": "number"
+                                      }
+                                    }
+                                  },
+                                  "flipped": {
+                                    "type": "string",
+                                    "enum": [
+                                      "face",
+                                      "edge",
+                                      "roll"
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "offcuts": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "material": {
+                              "type": "string"
+                            },
+                            "meta": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      },
+                      "metrics": {
+                        "type": "object",
+                        "required": [
+                          "rodCount",
+                          "yieldPct",
+                          "placed",
+                          "total",
+                          "cuts",
+                          "totalPrice"
+                        ],
+                        "properties": {
+                          "rodCount": {
+                            "type": "integer"
+                          },
+                          "yieldPct": {
+                            "type": "number"
+                          },
+                          "placed": {
+                            "type": "integer"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "cuts": {
+                            "type": "integer"
+                          },
+                          "totalPrice": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "unplaced": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "length",
+                            "qty"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "length": {
+                              "type": "number"
+                            },
+                            "qty": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "unmatched": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "section",
+                      "sw",
+                      "sh",
+                      "parts",
+                      "qty"
+                    ],
+                    "properties": {
+                      "section": {
+                        "type": "string"
+                      },
+                      "sw": {
+                        "type": "number"
+                      },
+                      "sh": {
+                        "type": "number"
+                      },
+                      "material": {
+                        "type": "string"
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "length",
+                            "qty"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "length": {
+                              "type": "number"
+                            },
+                            "qty": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      },
+                      "qty": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "metrics": {
+                  "type": "object",
+                  "required": [
+                    "sectionCount",
+                    "rodCount",
+                    "yieldPct",
+                    "placed",
+                    "total",
+                    "cuts",
+                    "totalPrice",
+                    "toleranceAcceptedCount"
+                  ],
+                  "properties": {
+                    "sectionCount": {
+                      "type": "integer"
+                    },
+                    "rodCount": {
+                      "type": "integer"
+                    },
+                    "yieldPct": {
+                      "type": "number"
+                    },
+                    "placed": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "cuts": {
+                      "type": "integer"
+                    },
+                    "totalPrice": {
+                      "type": "number"
+                    },
+                    "toleranceAcceptedCount": {
+                      "type": "integer"
+                    },
+                    "sharedCuts": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "cutPlan": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "sheet",
+                          "step",
+                          "axis",
+                          "pos",
+                          "length",
+                          "stage"
+                        ],
+                        "properties": {
+                          "sheet": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "step": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "axis": {
+                            "type": "string",
+                            "enum": [
+                              "h",
+                              "v"
+                            ]
+                          },
+                          "pos": {
+                            "type": "number"
+                          },
+                          "length": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "stage": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "angle": {
+                            "type": "number"
+                          },
+                          "bevel": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    ],
+                    "type": "object",
+                    "required": [
+                      "section"
+                    ],
+                    "properties": {
+                      "section": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "unplaced": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "length",
+                      "qty"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "length": {
+                        "type": "number"
+                      },
+                      "qty": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "csv": {
                   "type": "string"
                 },
                 "dxf": {
