@@ -415,6 +415,11 @@ export const TOOLS: ToolDef[] = [
                   "description": "Print only the labels of these part numbers (the numbers `partNo` prints), e.g. to re-print after sanding. Empty or absent = all."
                 }
               }
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The job title — an order or job number, a customer reference. Printed as the project on the `pdf` worksheet, on every `labelsPdf` label, and in front of each sheet title of `svg` (\"19672 · Sheet 1 — 2100×3660 mm\"). Output text only: it never changes the plan or `planHash`. Whitespace is collapsed and trimmed; at most 200 characters (longer → 400). Absent or empty: the outputs carry no title. 2D only."
             }
           },
           "description": "Kerf, trim, first-cut direction, cost and stock rules, effort and label output; every field is optional."
@@ -886,6 +891,46 @@ export const TOOLS: ToolDef[] = [
                         "type": "string"
                       },
                       "meters": {
+                        "type": "number"
+                      },
+                      "byType": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "reference",
+                            "meters"
+                          ],
+                          "properties": {
+                            "reference": {
+                              "type": "string"
+                            },
+                            "meters": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "byMaterial": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "material",
+                      "totalMeters",
+                      "byType"
+                    ],
+                    "properties": {
+                      "material": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "totalMeters": {
                         "type": "number"
                       },
                       "byType": {
@@ -3901,6 +3946,10 @@ export const TOOLS: ToolDef[] = [
                   }
                 }
               }
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           "description": "Kerf, trim, first-cut direction, cost and stock rules, effort and label output; every field is optional."
@@ -5490,6 +5539,46 @@ export const TOOLS: ToolDef[] = [
                             "type": "string"
                           },
                           "meters": {
+                            "type": "number"
+                          },
+                          "byType": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "reference",
+                                "meters"
+                              ],
+                              "properties": {
+                                "reference": {
+                                  "type": "string"
+                                },
+                                "meters": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "byMaterial": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "material",
+                          "totalMeters",
+                          "byType"
+                        ],
+                        "properties": {
+                          "material": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "totalMeters": {
                             "type": "number"
                           },
                           "byType": {
