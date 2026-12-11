@@ -61,6 +61,7 @@ Node 18 or newer.
 | `validate_2d` · `validate_1d` · `validate_wood` · `validate_nest` | check a request without solving it | free |
 | `get_job` | read an async `engine: "max"` job | free |
 | `get_usage` | calls used and left this month | free |
+| `open_in_app` | a cutoptim.com/app link with the job filled in, to see, edit, print or save it (2D, 1D) | free, no key, no API call |
 
 The arguments of each tool are exactly the request body of its endpoint — the schemas are generated from the
 [OpenAPI document](https://cutoptim.com/engine/openapi.json). Every result carries a short summary for the assistant

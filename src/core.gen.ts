@@ -44,7 +44,8 @@ export const SERVER_INSTRUCTIONS =
   'Engine API call; validate_* is free and checks a request without solving it, so validate first when unsure. ' +
   'All sizes are unit-agnostic numbers: keep one unit (e.g. mm) across parts, stock and kerf. ' +
   'engine "max" runs asynchronously: the answer is a jobId, poll it with get_job. ' +
-  'get_usage shows the calls left this month. Reference: https://cutoptim.com/engine/reference';
+  'get_usage shows the calls left this month. open_in_app (free, no key) returns a cutoptim.com/app link with the ' +
+  'job filled in, for a person who wants to see, edit, print or save it. Reference: https://cutoptim.com/engine/reference';
 
 /** Shown by MCP clients and registries next to the server name; the same icons as sdks/mcp/server.json. */
 export const SERVER_WEBSITE = 'https://cutoptim.com/engine/reference/guides/mcp';
@@ -57,24 +58,167 @@ export const SERVER_ICONS = [
 const EXPORT_FIELDS = ['svg', 'dxf', 'csv', 'pdf', 'labelsPdf'] as const;
 const MAX_TABLE_ROWS = 25;
 
+// ── open_in_app: a link, not an API call ─────────────────────────────────────────────────────────────────────
+// The one tool that never reaches the Engine API: it turns a 2D / 1D job into a cutoptim.com/app link whose URL
+// fragment carries the parts and stock (`#widget=` + base64url JSON — the same hand-off the calculator embeds use,
+// read by the app's coWidgetConsumeHandoff). Nothing is solved, stored or billed, so it needs no key; the fragment
+// never reaches a server. The app reads millimetres, so sizes are converted here from the caller's unit.
+// Limits are the app reader's: ≤ 500 part rows, ≤ 100 stock rows, ≤ 20 000 fragment characters.
+
+export const APP_ORIGIN = 'https://cutoptim.com';
+export const APP_LANGS = ['en', 'cs', 'de', 'es', 'fr', 'hr', 'hu', 'it', 'pl', 'ro', 'lt', 'pt'] as const;
+const MM_PER = { mm: 1, cm: 10, in: 25.4 } as const;
+const HANDOFF_MAX_PARTS = 500;
+const HANDOFF_MAX_STOCK = 100;
+const HANDOFF_MAX_FRAGMENT = 20000;
+
+export interface LocalToolDef {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: ToolDef['annotations'];
+  run: (args: Record<string, unknown>) => CallToolResult;
+}
+
+const sizeProp = (what: string) => ({ type: 'number', exclusiveMinimum: 0, description: what });
+const rowName = { type: 'string', maxLength: 80, description: 'Optional label shown in the app.' };
+
+export const OPEN_IN_APP_TOOL: LocalToolDef = {
+  name: 'open_in_app',
+  title: 'Open the job in the CutOptim app',
+  description:
+    'Free, needs no API key, solves and bills nothing. Returns a link to the CutOptim web app (cutoptim.com/app) with ' +
+    'these parts and stock already filled in, so the person can edit the job, see the cutting layout, print the PDF ' +
+    'and save it. Use it when the person wants to see, change or keep the plan, or when no API key is configured. ' +
+    'Pass the same parts and stock you would send to optimize_2d (w, h) or optimize_1d (length), and the unit they are in.',
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['mode', 'unit', 'parts'],
+    properties: {
+      mode: { type: 'string', enum: ['2d', '1d'], description: '2d = sheets and panels (w × h); 1d = bars, profiles, pipes (length).' },
+      unit: { type: 'string', enum: ['mm', 'cm', 'in'], description: 'The unit of every size and of kerf in this call.' },
+      parts: {
+        type: 'array', minItems: 1, maxItems: HANDOFF_MAX_PARTS,
+        items: {
+          type: 'object', additionalProperties: false,
+          properties: {
+            name: rowName, w: sizeProp('2D width.'), h: sizeProp('2D height.'), length: sizeProp('1D length.'),
+            qty: { type: 'integer', minimum: 1, description: 'Default 1.' },
+            rotatable: { type: 'boolean', description: '2D only: may the part be turned 90°. Default true.' },
+          },
+        },
+      },
+      stock: {
+        type: 'array', maxItems: HANDOFF_MAX_STOCK, description: 'Sheets (2d) or bars (1d) to cut from. Optional: the app keeps its default stock when empty.',
+        items: {
+          type: 'object', additionalProperties: false,
+          properties: { name: rowName, w: sizeProp('2D sheet width.'), h: sizeProp('2D sheet height.'), length: sizeProp('1D bar length.'), qty: { type: 'integer', minimum: 1 } },
+        },
+      },
+      kerf: { type: 'number', minimum: 0, description: 'Saw blade width, in the same unit. Optional.' },
+      lang: { type: 'string', enum: [...APP_LANGS], description: 'App language. Default en.' },
+    },
+  },
+  annotations: { title: 'Open the job in the CutOptim app', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  run: (args) => {
+    const r = appHandoffLink(args);
+    if ('error' in r) return errorResult(r.error);
+    const text = [
+      `Open this job in the CutOptim web app (${r.parts} part rows, ${r.pieces} pieces${r.stock ? `, ${r.stock} stock rows` : ''} filled in; nothing solved or billed yet):`,
+      r.url,
+      'Give the person this link as it is: the job travels in the part after "#", which never reaches a server.',
+    ].join('\n');
+    return { content: [{ type: 'text', text }], structuredContent: { ...r } };
+  },
+};
+
+export const LOCAL_TOOLS: LocalToolDef[] = [OPEN_IN_APP_TOOL];
+
+type HandoffRow = { name?: string; w?: number; h?: number; l?: number; q?: number; rot?: boolean };
+export interface AppHandoffLink { url: string; mode: '2d' | '1d'; parts: number; pieces: number; stock: number }
+
+/** The /app link for a job: validates like the app reader, converts to mm, encodes the fragment. Pure. */
+export function appHandoffLink(args: Record<string, unknown>): AppHandoffLink | { error: string } {
+  const mode = args.mode;
+  if (mode !== '2d' && mode !== '1d') return { error: 'open_in_app needs "mode": "2d" or "1d".' };
+  const unit = args.unit;
+  if (unit !== 'mm' && unit !== 'cm' && unit !== 'in') return { error: 'open_in_app needs "unit": "mm", "cm" or "in".' };
+  const f = MM_PER[unit];
+  const lang = args.lang === undefined ? 'en' : args.lang;
+  if (typeof lang !== 'string' || !(APP_LANGS as readonly string[]).includes(lang)) return { error: `"lang" must be one of ${APP_LANGS.join(', ')}.` };
+  const mm = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * f * 100) / 100 : null);
+  const name = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined);
+  const qty = (v: unknown): number | null => (v === undefined ? 1 : Number.isInteger(v) && (v as number) >= 1 ? (v as number) : null);
+
+  const rows = (list: unknown, what: 'parts' | 'stock', max: number): HandoffRow[] | string => {
+    if (list === undefined && what === 'stock') return [];
+    if (!Array.isArray(list) || (what === 'parts' && list.length === 0)) return `"${what}" must be ${what === 'parts' ? 'a non-empty' : 'an'} array.`;
+    if (list.length > max) return `"${what}" has ${list.length} rows; the app takes at most ${max}. Open the larger job by pasting it into the app instead.`;
+    const out: HandoffRow[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || typeof p !== 'object') return `${what}[${i}] must be an object.`;
+      const o = p as Record<string, unknown>;
+      const q = qty(o.qty);
+      if (q === null) return `${what}[${i}].qty must be a whole number ≥ 1.`;
+      if (mode === '2d') {
+        const w = mm(o.w), h = mm(o.h);
+        if (w === null || h === null) return `${what}[${i}] needs positive "w" and "h" (mode 2d).`;
+        out.push({ name: name(o.name), w, h, q, ...(what === 'parts' && o.rotatable === false ? { rot: false } : {}) });
+      } else {
+        const l = mm(o.length);
+        if (l === null) return `${what}[${i}] needs a positive "length" (mode 1d).`;
+        out.push({ name: name(o.name), l, q });
+      }
+    }
+    return out;
+  };
+  const demand = rows(args.parts, 'parts', HANDOFF_MAX_PARTS);
+  if (typeof demand === 'string') return { error: demand };
+  const stock = rows(args.stock, 'stock', HANDOFF_MAX_STOCK);
+  if (typeof stock === 'string') return { error: stock };
+  let kerf: number | undefined;
+  if (args.kerf !== undefined) {
+    if (typeof args.kerf !== 'number' || !Number.isFinite(args.kerf) || args.kerf < 0) return { error: '"kerf" must be a number ≥ 0.' };
+    kerf = Math.round(args.kerf * f * 100) / 100;
+  }
+
+  const payload = { v: 1, mode, ...(kerf ? { kerf } : {}), stock, demand, src: 'ai:mcp' };
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const frag = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  if (frag.length > HANDOFF_MAX_FRAGMENT) return { error: `The job is too large for a link (${frag.length} characters encoded, at most ${HANDOFF_MAX_FRAGMENT}). Send fewer rows, or shorter names.` };
+  const url = `${APP_ORIGIN}${lang === 'en' ? '' : `/${lang}`}/app?utm_medium=mcp&utm_campaign=open_in_app#widget=${frag}`;
+  return { url, mode, parts: demand.length, pieces: demand.reduce((s, r) => s + (r.q ?? 1), 0), stock: stock.length };
+}
+
 export function createCutOptimMcpServer(opts: { tools: ToolDef[]; call: ApiCall; version: string }): Server {
   const byName = new Map(opts.tools.map((t) => [t.name, t]));
   const server = new Server(
     { name: SERVER_NAME, title: 'CutOptim Engine', version: opts.version, websiteUrl: SERVER_WEBSITE, icons: SERVER_ICONS },
     { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS },
   );
+  const localByName = new Map(LOCAL_TOOLS.map((t) => [t.name, t]));
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: opts.tools.map((t) => ({
-      name: t.name, title: t.title, description: t.description,
-      inputSchema: t.inputSchema as { type: 'object' },
-      ...(t.outputSchema ? { outputSchema: t.outputSchema as { type: 'object' } } : {}),
-      annotations: t.annotations,
-    })),
+    tools: [
+      ...opts.tools.map((t) => ({
+        name: t.name, title: t.title, description: t.description,
+        inputSchema: t.inputSchema as { type: 'object' },
+        ...(t.outputSchema ? { outputSchema: t.outputSchema as { type: 'object' } } : {}),
+        annotations: t.annotations,
+      })),
+      ...LOCAL_TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema as { type: 'object' }, annotations: t.annotations })),
+    ],
   }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+    const local = localByName.get(request.params.name);
+    if (local) return local.run(args);
     const tool = byName.get(request.params.name);
     if (!tool) throw new McpError(ErrorCode.InvalidParams, `unknown tool: ${request.params.name}`);
-    const args = (request.params.arguments ?? {}) as Record<string, unknown>;
     const req = toApiRequest(tool, args);
     if ('error' in req) return errorResult(req.error);
     let answer: ApiAnswer;

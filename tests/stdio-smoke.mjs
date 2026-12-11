@@ -2,7 +2,7 @@
 // No network: tools/list never calls the API. Run after `npm run build`: node tests/stdio-smoke.mjs
 import { spawn } from 'node:child_process';
 
-const EXPECTED = ['optimize_2d', 'optimize_1d', 'optimize_wood', 'optimize_nest', 'validate_2d', 'validate_1d', 'validate_wood', 'validate_nest', 'get_job', 'get_usage'];
+const EXPECTED = ['optimize_2d', 'optimize_1d', 'optimize_wood', 'optimize_nest', 'validate_2d', 'validate_1d', 'validate_wood', 'validate_nest', 'get_job', 'get_usage', 'open_in_app'];
 const child = spawn(process.execPath, ['dist/cli.js'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, CUTOPTIM_API_KEY: '' } });
 const send = (msg) => child.stdin.write(JSON.stringify(msg) + '\n');
 const timer = setTimeout(() => { console.error('stdio smoke: timeout'); child.kill(); process.exit(1); }, 15000);
