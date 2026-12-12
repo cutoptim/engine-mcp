@@ -3182,6 +3182,13 @@ export const TOOLS: ToolDef[] = [
             ]
           },
           "description": "Additive inline export of the achieved layout. `svg` returns a self-contained, styled `<svg>` string (one titled band per sheet, parts drawn as filled polygons with holes, exclusion zones hatched); `dxf` returns an R12 document (closed `POLYLINE`/`VERTEX` outlines on STOCK/PARTS/HOLES/ZONES layers, part names on LABELS). Both are unit-agnostic, exactly like the request coordinates. The geometry in `sheets[]` is returned either way."
+        },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
         }
       }
     },
@@ -3637,7 +3644,8 @@ export const TOOLS: ToolDef[] = [
             "status": {
               "type": "string",
               "enum": [
-                "queued"
+                "queued",
+                "running"
               ]
             },
             "mode": {
@@ -3649,7 +3657,8 @@ export const TOOLS: ToolDef[] = [
             "engine": {
               "type": "string",
               "enum": [
-                "max"
+                "max",
+                "lbf"
               ]
             },
             "pollAfterMs": {
@@ -5155,6 +5164,13 @@ export const TOOLS: ToolDef[] = [
             ]
           },
           "description": "Additive inline export of the achieved layout. `svg` returns a self-contained, styled `<svg>` string (one titled band per sheet, parts drawn as filled polygons with holes, exclusion zones hatched); `dxf` returns an R12 document (closed `POLYLINE`/`VERTEX` outlines on STOCK/PARTS/HOLES/ZONES layers, part names on LABELS). Both are unit-agnostic, exactly like the request coordinates. The geometry in `sheets[]` is returned either way."
+        },
+        "async": {
+          "type": "string",
+          "enum": [
+            "auto"
+          ],
+          "description": "Opt in to answers that may arrive later. With `\"auto\"` a job that finishes within the synchronous time limit still answers 200 with the plan, exactly as without it; a job that would outgrow the limit answers **202** with a `jobId` instead, keeps solving, and its plan is read with `GET /v1/jobs/{id}` (the same poll as engine `max`). The call is billed once, when the plan is written; a solve that fails is not billed. Without this field such a job answers 504 `solve_timeout` with the `jobId` in `details` and is not charged. The official SDKs send it and wait for the job for you."
         }
       }
     },
@@ -5292,7 +5308,8 @@ export const TOOLS: ToolDef[] = [
           "enum": [
             "max",
             "heuristic",
-            "balanced"
+            "balanced",
+            "lbf"
           ]
         },
         "result": {
